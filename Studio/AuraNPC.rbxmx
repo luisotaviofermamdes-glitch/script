@@ -1,0 +1,254 @@
+<roblox version="4">
+  <External>null</External>
+  <External>nil</External>
+  <Item class="Script" referent="RBX2AuraNPC">
+    <Properties>
+      <string name="Name">AuraNPC</string>
+      <bool name="Disabled">false</bool>
+      <ProtectedString name="Source">-- ServerScriptService &gt; AuraNPC &gt; Painel (LocalScript)
+local Players = game:GetService("Players")
+local Tags = game:GetService("CollectionService")
+local Studio = game:GetService("RunService"):IsStudio()
+local remote = Instance.new("RemoteEvent")
+remote.Name = "AuraNPCControle"
+remote.Parent = game:GetService("ReplicatedStorage")
+local perfis = {
+    Espada = {dano=15, raio=10},
+    Fruta = {dano=12, raio=13},
+    Luta = {dano=18, raio=7},
+    Arma = {dano=10, raio=16}
+}
+local estados = {}
+local function valido(npc,origem,raio)
+    if not npc:IsA("Model") or not npc:IsDescendantOf(workspace) then return end
+    if Players:GetPlayerFromCharacter(npc) then return end
+    local h=npc:FindFirstChildOfClass("Humanoid")
+    local root=npc:FindFirstChild("HumanoidRootPart")
+    if not h or h.Health&lt;=0 or not root or not root:IsA("BasePart") then return end
+    if (root.Position-origem).Magnitude&gt;raio then return end
+    return h,root
+end
+local function pulso(p)
+    local c=p.Character
+    local h=c and c:FindFirstChildOfClass("Humanoid")
+    local root=c and c:FindFirstChild("HumanoidRootPart")
+    if not root or not h or h.Health&lt;=0 then return "Aguardando personagem" end
+    local tool=c:FindFirstChildOfClass("Tool")
+    local perfil=tool and perfis[tool:GetAttribute("AuraTipo")]
+    if not perfil or not tool.Enabled then return "Equipe um item da lista" end
+    local params=RaycastParams.new()
+    params.FilterType=Enum.RaycastFilterType.Exclude
+    params.FilterDescendantsInstances={c}
+    local total,alvos=0,0
+    for _,npc in ipairs(Tags:GetTagged("AuraNPC")) do
+        local alvo,parte=valido(npc,root.Position,perfil.raio)
+        if alvo then
+            local hit=workspace:Raycast(root.Position,parte.Position-root.Position,params)
+            if not hit or hit.Instance:IsDescendantOf(npc) then
+                local antes=alvo.Health
+                alvo:TakeDamage(perfil.dano)
+                total=total+math.max(0,antes-alvo.Health)
+                alvos=alvos+1
+            end
+        end
+    end
+    if alvos==0 then return "Sem NPC visível • alcance "..perfil.raio end
+    return string.format("%d alvo(s) • %.1f de dano",alvos,total)
+end
+
+local function treino(p,c)
+    if not Studio then return end
+    local root=c:WaitForChild("HumanoidRootPart",10)
+    local bag=p:WaitForChild("Backpack",10)
+    if not root or not bag or p.Character~=c then return end
+    for _,tipo in ipairs({"Espada","Fruta","Luta","Arma"}) do
+        local item=Instance.new("Tool")
+        item.Name=tipo.." de treino"
+        item.RequiresHandle=false
+        item.CanBeDropped=false
+        item:SetAttribute("AuraTipo",tipo)
+        item.Parent=bag
+    end
+    local pos=root.Position+root.CFrame.LookVector*5
+    local function criar()
+        if p.Parent~=Players or p.Character~=c or not c.Parent then return end
+        local npc=Instance.new("Model")
+        npc.Name="Alvo de treino"
+        local base=Instance.new("Part")
+        base.Name="HumanoidRootPart"
+        base.Size=Vector3.new(2.5,4,1.5)
+        base.Anchored=true
+        base.CanCollide=false
+        base.Color=Color3.fromRGB(54,91,117)
+        base.Position=pos
+        base.Parent=npc
+        local cabeca=base:Clone()
+        cabeca.Name="Head"
+        cabeca.Size=Vector3.new(2,2,2)
+        cabeca.Position=pos+Vector3.new(0,3,0)
+        cabeca.Color=Color3.fromRGB(255,195,53)
+        cabeca.Parent=npc
+        local hp=Instance.new("Humanoid")
+        hp.RequiresNeck=false
+        hp.HealthDisplayType=Enum.HumanoidHealthDisplayType.AlwaysOn
+        hp.Parent=npc
+        npc.Parent=workspace
+        Tags:AddTag(npc,"AuraNPC")
+        local limpar=c.Destroying:Connect(function() npc:Destroy() end)
+        hp.Died:Connect(function()
+            limpar:Disconnect()
+            task.delay(1,function() npc:Destroy() end)
+            task.delay(3,criar)
+        end)
+    end
+    criar()
+end
+local function conectar(p)
+    if estados[p] then return end
+    estados[p]={ativo=false,ultimo=-1}
+    local function nasceu(c)
+        local e=estados[p]
+        if not e then return end
+        e.ativo=false
+        remote:FireClient(p,false,"Selecione um equipamento")
+        treino(p,c)
+    end
+    p.CharacterAdded:Connect(nasceu)
+    if p.Character then task.spawn(nasceu,p.Character) end
+    local gui=p:WaitForChild("PlayerGui",15)
+    if gui and p.Parent==Players then
+        local tela=Instance.new("ScreenGui")
+        tela.Name="AuraTreino"
+        tela.ResetOnSpawn=false
+        script:WaitForChild("Painel"):Clone().Parent=tela
+        tela.Parent=gui
+    end
+end
+Players.PlayerRemoving:Connect(function(p) estados[p]=nil end)
+remote.OnServerEvent:Connect(function(p,ativar)
+    local e=estados[p]
+    if not e or typeof(ativar)~="boolean" then return end
+    if ativar and os.clock()-e.ultimo&lt;0.25 then return end
+    if ativar then e.ultimo=os.clock() end
+    e.ativo=ativar
+    remote:FireClient(p,ativar,ativar and "Aguardando pulso" or "Desligada")
+end)
+Players.PlayerAdded:Connect(conectar)
+for _,p in ipairs(Players:GetPlayers()) do task.spawn(conectar,p) end
+while task.wait(0.7) do
+    for p,e in pairs(estados) do
+        if e.ativo and p.Parent==Players then
+            remote:FireClient(p,true,pulso(p))
+        end
+    end
+end
+</ProtectedString>
+    </Properties>
+    <Item class="LocalScript" referent="RBX3Painel">
+      <Properties>
+        <string name="Name">Painel</string>
+        <bool name="Disabled">false</bool>
+        <ProtectedString name="Source">local player=game:GetService("Players").LocalPlayer
+local remote=game:GetService("ReplicatedStorage"):WaitForChild("AuraNPCControle")
+local function caixa(tipo,pai,y,h,txt)
+    local f=Instance.new(tipo)
+    f.Size=UDim2.new(1,-20,0,h)
+    f.Position=UDim2.fromOffset(10,y)
+    f.BorderSizePixel=0
+    f.BackgroundColor3=Color3.fromRGB(38,42,55)
+    if txt then
+        f.Text=txt
+        f.TextColor3=Color3.fromRGB(245,245,248)
+        f.TextSize=14
+        f.TextWrapped=true
+        f.Font=Enum.Font.GothamBold
+    end
+    Instance.new("UICorner",f).CornerRadius=UDim.new(0,10)
+    f.Parent=pai
+    return f
+end
+local tela=script.Parent
+local painel=caixa("Frame",tela,0,292)
+painel.BackgroundColor3=Color3.fromRGB(17,19,26)
+painel.Size=UDim2.fromOffset(280,292)
+painel.AnchorPoint=Vector2.new(1,0.5)
+painel.Position=UDim2.new(1,-12,0.5,0)
+local escala=Instance.new("UIScale",painel)
+local function ajustar()
+    escala.Scale=math.clamp(math.min((tela.AbsoluteSize.X-24)/280,(tela.AbsoluteSize.Y-16)/292),0.25,1)
+end
+tela:GetPropertyChangedSignal("AbsoluteSize"):Connect(ajustar)
+ajustar()
+local titulo=caixa("TextButton",painel,10,36,"AURA NPC   •   F1   −")
+titulo.BackgroundColor3=Color3.fromRGB(255,211,65)
+titulo.TextColor3=painel.BackgroundColor3
+local ligar=caixa("TextButton",painel,54,38,"Ligar aura")
+local info=caixa("TextLabel",painel,98,36,"Escolha um equipamento")
+info.BackgroundTransparency=1
+local lista=caixa("ScrollingFrame",painel,142,140)
+lista.BackgroundTransparency=1
+lista.ScrollBarThickness=4
+local ativo=false
+remote.OnClientEvent:Connect(function(on,texto)
+    ativo=on
+    ligar.Text=on and "Desligar aura" or "Ligar aura"
+    ligar.BackgroundColor3=on and Color3.fromRGB(24,105,82) or Color3.fromRGB(38,42,55)
+    info.Text=texto
+end)
+ligar.Activated:Connect(function() remote:FireServer(not ativo) end)
+local function alternar()
+    local ver=not lista.Visible
+    ligar.Visible,info.Visible,lista.Visible=ver,ver,ver
+    painel.Size=UDim2.fromOffset(280,ver and 292 or 56)
+    titulo.Text=ver and "AURA NPC   •   F1   −" or "AURA NPC   •   F1   +"
+end
+titulo.Activated:Connect(alternar)
+game:GetService("UserInputService").InputBegan:Connect(function(i,g)
+    if not g and i.KeyCode==Enum.KeyCode.F1 then alternar() end
+end)
+local linhas={}
+local function mostrar()
+    local c=player.Character
+    local bag=player:FindFirstChildOfClass("Backpack")
+    local itens={}
+    local function coletar(pasta)
+        if not pasta then return end
+        for _,v in ipairs(pasta:GetChildren()) do
+            if v:IsA("Tool") and v:GetAttribute("AuraTipo") then table.insert(itens,v) end
+        end
+    end
+    coletar(c)
+    coletar(bag)
+    table.sort(itens,function(a,b)return a.Name&lt;b.Name end)
+    for i,item in ipairs(itens) do
+        local linha=linhas[item]
+        if not linha then
+            linha=caixa("TextButton",lista,0,40,"")
+            linha.Activated:Connect(function()
+                local atual=player.Character
+                local h=atual and atual:FindFirstChildOfClass("Humanoid")
+                if h and h.Health&gt;0 and item.Parent==player:FindFirstChildOfClass("Backpack") then
+                    h:EquipTool(item)
+                end
+            end)
+            linhas[item]=linha
+        end
+        linha.Position=UDim2.fromOffset(0,(i-1)*46)
+        linha.Size=UDim2.new(1,-8,0,40)
+        linha.Text=(item.Parent==c and "Em uso • " or "")..item.Name
+        linha.TextColor3=item.Parent==c and titulo.BackgroundColor3 or Color3.new(1,1,1)
+    end
+    for item,linha in pairs(linhas) do
+        if not table.find(itens,item) then linha:Destroy(); linhas[item]=nil end
+    end
+    lista.CanvasSize=UDim2.fromOffset(0,#itens*46)
+end
+while tela.Parent do
+    if lista.Visible then mostrar() end
+    task.wait(0.3)
+end
+</ProtectedString>
+      </Properties>
+    </Item>
+  </Item>
+</roblox>
