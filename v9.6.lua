@@ -1424,7 +1424,7 @@ local statusNPC = texto(tFarm,estadoFarm)
 statusNPC.Size=UDim2.new(1,-8,0,66)
 -- Indicador visual. A vida do NPC não identifica quem causou a queda.
 local visorAura=texto(tFarm,"")
-visorAura.Size=UDim2.new(1,-8,0,46)
+visorAura.Size=UDim2.new(1,-8,0,62)
 visorAura.Visible=false
 local leitura={}
 local function limparLeitura()
@@ -1436,20 +1436,22 @@ local function mostrarLeitura(ok,hum,arma,antes)
     local vermelho=Color3.fromRGB(255,123,115)
     local verde=Color3.fromRGB(107,230,174)
     local function exibir(msg,cor)
-        visorAura.Text="Aura • "..msg
+        local alvo=hum and hum.Parent
+        local nome=alvo and alvo.Name
+        visorAura.Text=msg..(nome and string.format("\n%s • %.1f HP",nome,hum.Health) or "")
         visorAura.TextColor3=cor or AMARELO
     end
     if not S.aura or naRaid() or not ok or not hum or not hum.Parent then
         limparLeitura()
-        if not S.aura then return end
+        if not S.aura then visorAura.Text=""; return end
         if naRaid() then return exibir("Pausada durante a raid") end
         if not ok then return exibir("Erro na tentativa de ataque",vermelho) end
-        return exibir("Sem ataque para medir")
+        return exibir("Medição pausada • sem tentativa")
     end
     local mudou=leitura.alvo~=hum or leitura.arma~=arma
-    if mudou and not antes then
-        limparLeitura()
-        return exibir("Aguardando a primeira tentativa")
+    if not antes then
+        if mudou or os.clock()-(leitura.tentativa or 0)>3 then limparLeitura() end
+        return exibir("Medição pausada • aguardando equipamento")
     end
     local agora=os.clock()
     if mudou then
@@ -1465,6 +1467,7 @@ local function mostrarLeitura(ok,hum,arma,antes)
         end
         atual.conexao=hum.HealthChanged:Connect(atual.observar)
     end
+    leitura.tentativa=agora
     leitura.observar(hum.Health)
     if leitura.hp<=0 then return exibir("NPC sem vida",verde) end
     local tempo=os.clock()-leitura.inicio
@@ -1476,6 +1479,99 @@ local function mostrarLeitura(ok,hum,arma,antes)
     end
     exibir("Verificando a vida do NPC…")
 end
+botao(tFarm, "Kill Aura", "aura")
+local categoriaAura=botao(tFarm,"Categoria")
+local itemAura=botao(tFarm,"Item")
+local opcoesAura=painel("Frame",tFarm,0,0)
+opcoesAura.Visible=false
+local detalheAura=texto(tFarm,"")
+detalheAura.Size=UDim2.new(1,-8,0,58)
+local menuEquip={linhas={}}
+local function fecharEquip()
+    for _,linha in ipairs(menuEquip.linhas) do linha:Destroy() end
+    menuEquip.linhas={}
+    menuEquip.tipo=nil
+    opcoesAura.Visible=false
+end
+local function nomesAura()
+    local nomes,vistos={},{}
+    if equipamento.grupo~=1 then
+        for _,tool in ipairs(equipamento.lista()) do
+            if not vistos[tool.Name] then
+                nomes[#nomes+1]=tool.Name
+                vistos[tool.Name]=true
+            end
+        end
+    end
+    return nomes,vistos
+end
+local function renderEquip()
+    local atual=plr.Character and plr.Character:FindFirstChildOfClass("Tool")
+    local nomes,vistos=nomesAura()
+    local manual=equipamento.grupo==1
+    local escolhido=equipamento.nome
+    local ausente=not manual and escolhido~="" and not vistos[escolhido]
+    categoriaAura.Text="Categoria • "..equipamento.grupos[equipamento.grupo].."  ▾"
+    itemAura.Visible=not manual
+    itemAura.Text=(escolhido~="" and escolhido or "Escolher item").."  ("..#nomes..")  ▾"
+    itemAura.TextWrapped=true
+    local aviso=""
+    if ausente then aviso="Item escolhido indisponível"
+    elseif not manual and #nomes==0 then aviso="Categoria vazia • confira Todos"
+    elseif not manual and escolhido=="" then aviso="Escolha um item na lista"
+    elseif not manual and (not atual or atual.Name~=escolhido) then aviso="Seleção diferente do item em uso"
+    elseif manual then aviso="Acompanha o equipamento atual"
+    else aviso="Item selecionado em uso" end
+    detalheAura.Text="Equipado • "..(atual and atual.Name or "Nenhum").."\n"..aviso
+    detalheAura.TextColor3=ausente and Color3.fromRGB(255,144,122) or TEXTO
+    if not menuEquip.tipo then return end
+    local categorias=menuEquip.tipo=="grupo"
+    local itens=categorias and equipamento.grupos or nomes
+    local assinatura=table.concat(itens,"\n")
+    if assinatura==menuEquip.assinatura then return end
+    menuEquip.assinatura=assinatura
+    for _,linha in ipairs(menuEquip.linhas) do linha:Destroy() end
+    menuEquip.linhas={}
+    local function linha(txt,ativo,fn)
+        local b=botao(opcoesAura,txt,nil,ativo and ON or FUNDO2)
+        b.Position=UDim2.fromOffset(0,#menuEquip.linhas*44)
+        b.Size=UDim2.new(1,0,0,40)
+        b.TextWrapped=true
+        b.Activated:Connect(fn)
+        table.insert(menuEquip.linhas,b)
+    end
+    linha("Fechar lista",false,fecharEquip)
+    for i,nome in ipairs(itens) do
+        local marcado=(categorias and equipamento.grupo==i) or (not categorias and nome==escolhido)
+        linha((marcado and "✓  " or "")..nome,marcado,function()
+            if categorias then
+                if equipamento.grupo~=i then equipamento.nome="" end
+                equipamento.grupo=i
+            else
+                equipamento.nome=nome
+            end
+            equipamento.exibir()
+        end)
+    end
+    opcoesAura.Size=UDim2.new(1,-8,0,#menuEquip.linhas*44)
+    opcoesAura.Visible=true
+end
+function equipamento.exibir()
+    fecharEquip()
+    limparLeitura()
+    renderEquip()
+end
+local function abrirEquip(tipo)
+    local repetir=menuEquip.tipo==tipo
+    fecharEquip()
+    if repetir then return end
+    menuEquip.tipo=tipo
+    menuEquip.assinatura=nil
+    renderEquip()
+end
+categoriaAura.Activated:Connect(function() abrirEquip("grupo") end)
+itemAura.Activated:Connect(function() abrirEquip("item") end)
+equipamento.exibir()
 local navegar=botao(tFarm,"Viajar entre ilhas")
 indicador(navegar,function() return viagem.ativa end)
 navegar.Activated:Connect(function()
@@ -1531,32 +1627,6 @@ seletor.Activated:Connect(function()
     modo=modo%#modos+1
     seletor.Text=modos[modo]
 end)
-botao(tFarm, "Kill Aura", "aura")
-local categoriaAura=botao(tFarm,"Aura • Equipado")
-local itemAura=botao(tFarm,"Item")
-function equipamento.exibir()
-    categoriaAura.Text="Aura • "..equipamento.grupos[equipamento.grupo]
-    itemAura.Visible=equipamento.grupo~=1
-    itemAura.Text=equipamento.nome~="" and ("Item • "..equipamento.nome) or "Buscar itens na mochila"
-    itemAura.TextWrapped=true
-end
-local function trocarItem()
-    local itens=equipamento.lista()
-    local i=1
-    for pos,v in ipairs(itens) do
-        if v.Name==equipamento.nome then i=pos%#itens+1; break end
-    end
-    equipamento.nome=itens[i] and itens[i].Name or ""
-    equipamento.exibir()
-    if #itens==0 then avisar("Sem itens • tente Todos") end
-end
-categoriaAura.Activated:Connect(function()
-    equipamento.grupo=equipamento.grupo%#equipamento.grupos+1
-    equipamento.nome=""
-    if equipamento.grupo==1 then equipamento.exibir() else trocarItem() end
-end)
-itemAura.Activated:Connect(trocarItem)
-equipamento.exibir()
 local bQuest = botao(tFarm, "Auto Farm Level", "quest")
 botao(tFarm, "Auto Baú", "chest")
 botao(tFarm, "Auto Mastery", "mastery")
@@ -1816,6 +1886,7 @@ atualizar()
 task.spawn(function()
     while sg.Parent do
         atualizar()
+        if main.Visible and tFarm.Visible and conteudo.Visible then renderEquip() end
         local raid = naRaid()
         bQuest.Interactable = not raid
         bQuest.Text = raid and "Farm bloqueado" or "Auto Farm Level"
