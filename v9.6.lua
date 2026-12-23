@@ -1081,9 +1081,10 @@ local function passoNPC()
     local delta = a.root.Position-r.Position
     local plano = Vector3.new(delta.X,0,delta.Z)
     if plano.Magnitude > 0.1 then r.CFrame = CFrame.lookAt(r.Position,r.Position+plano) end
-    if not arma.Enabled then return "Aguardando a arma" end
+    if not arma.Enabled then return "Aguardando a arma",a.hum,arma end
+    local vidaAntes=a.hum.Health
     arma:Activate()
-    return "Usando " .. arma.Name .. " em " .. a.nome
+    return "Tentativa com " .. arma.Name .. " em " .. a.nome,a.hum,arma,vidaAntes
 end
 -- pesca
 task.spawn(function()
@@ -1421,6 +1422,60 @@ end
 local tFarm = novaAba("farm", "FARM", 1)
 local statusNPC = texto(tFarm,estadoFarm)
 statusNPC.Size=UDim2.new(1,-8,0,66)
+-- Indicador visual. A vida do NPC não identifica quem causou a queda.
+local visorAura=texto(tFarm,"")
+visorAura.Size=UDim2.new(1,-8,0,46)
+visorAura.Visible=false
+local leitura={}
+local function limparLeitura()
+    if leitura.conexao then leitura.conexao:Disconnect() end
+    leitura={}
+end
+local function mostrarLeitura(ok,hum,arma,antes)
+    visorAura.Visible=S.aura
+    local vermelho=Color3.fromRGB(255,123,115)
+    local verde=Color3.fromRGB(107,230,174)
+    local function exibir(msg,cor)
+        visorAura.Text="Aura • "..msg
+        visorAura.TextColor3=cor or AMARELO
+    end
+    if not S.aura or naRaid() or not ok or not hum or not hum.Parent then
+        limparLeitura()
+        if not S.aura then return end
+        if naRaid() then return exibir("Pausada durante a raid") end
+        if not ok then return exibir("Erro na tentativa de ataque",vermelho) end
+        return exibir("Sem ataque para medir")
+    end
+    local mudou=leitura.alvo~=hum or leitura.arma~=arma
+    if mudou and not antes then
+        limparLeitura()
+        return exibir("Aguardando a primeira tentativa")
+    end
+    local agora=os.clock()
+    if mudou then
+        limparLeitura()
+        leitura.alvo,leitura.arma,leitura.hp,leitura.inicio=hum,arma,antes,agora
+        local atual=leitura
+        atual.observar=function(hp)
+            if hp<atual.hp then
+                atual.queda=atual.hp-hp
+                atual.inicio=os.clock()
+            end
+            atual.hp=hp
+        end
+        atual.conexao=hum.HealthChanged:Connect(atual.observar)
+    end
+    leitura.observar(hum.Health)
+    if leitura.hp<=0 then return exibir("NPC sem vida",verde) end
+    local tempo=os.clock()-leitura.inicio
+    if tempo>=3 then
+        return exibir("Sem dano observado há "..math.floor(tempo).." s",vermelho)
+    end
+    if leitura.queda then
+        return exibir(string.format("Vida do NPC caiu %.1f HP",leitura.queda),verde)
+    end
+    exibir("Verificando a vida do NPC…")
+end
 local navegar=botao(tFarm,"Viajar entre ilhas")
 indicador(navegar,function() return viagem.ativa end)
 navegar.Activated:Connect(function()
@@ -1750,6 +1805,7 @@ local conexoes = {
     end)
 }
 sg.Destroying:Connect(function()
+    limparLeitura()
     encerrado=true
     S.quest=false
     cancelarRota()
@@ -1777,7 +1833,9 @@ task.spawn(function()
     while sg.Parent do
         if not S.quest or naRaid() then frear() end
         if (S.aura or S.quest) and not naRaid() then
-            local ok,msg = pcall(passoNPC)
+            local ok,msg,hum,arma,antes = pcall(passoNPC)
+            if not sg.Parent then break end
+            mostrarLeitura(ok,hum,arma,antes)
             if not ok then
                 cancelarRota()
                 warn("HUD NPC: ", msg)
@@ -1785,7 +1843,8 @@ task.spawn(function()
             statusNPC.Text = ok and msg or "Erro no controle de NPC. Veja o console."
         else
             pararPassos()
-            statusNPC.Text = S.quest and "Farm pausado durante a raid" or estadoFarm
+            mostrarLeitura(true)
+            statusNPC.Text = S.quest and "Farm pausado durante a raid" or (S.aura and "Raid em andamento" or estadoFarm)
         end
         task.wait(S.fast and 0.2 or 0.4)
     end
