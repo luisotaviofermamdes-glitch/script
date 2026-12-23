@@ -1245,7 +1245,7 @@ local stroke = Instance.new("UIStroke", main)
 stroke.Color = Color3.fromRGB(94,83,48)
 local topo = painel("Frame", main, 0, 52, FUNDO2, 12)
 topo.Size = UDim2.new(1,0,0,52)
-local titulo = rotulo(painel("TextLabel", topo, 0, 52), "BANANA STYLE HUB", 15, AMARELO)
+local titulo = rotulo(painel("TextLabel", topo, 0, 52), "BANANA   /   9.6", 15, AMARELO)
 titulo.Position = UDim2.fromOffset(14,0)
 titulo.Size = UDim2.new(1,-68,1,0)
 titulo.TextXAlignment = Enum.TextXAlignment.Left
@@ -1276,12 +1276,54 @@ local abas, abasBtn = {}, {}
 local compacto, navegando, minimizado = false,false,false
 local atual = "farm"
 local x,y = 14,30
+local uiMenu={}
+uiMenu.nomes={farm="Farm",aura="Equipamento",acesso="Acesso Seas",quest="Raids",item="Coleta",sea="Exploração",race="Raça V4",pvp="PvP",stats="Status",cfg="Ajustes"}
+uiMenu.busca=painel("TextBox",main,0,38,FUNDO2,9)
+uiMenu.busca.Text=""
+uiMenu.busca.PlaceholderText="Buscar opção"
+uiMenu.busca.PlaceholderColor3=Color3.fromRGB(182,189,207)
+uiMenu.busca.TextColor3=TEXTO
+uiMenu.busca.Font=Enum.Font.Gotham
+uiMenu.busca.TextSize=14
+uiMenu.busca.ClearTextOnFocus=false
+uiMenu.vazio=rotulo(painel("TextLabel",barra,0,50),"Nada encontrado",13,TEXTO)
+uiMenu.vazio.Size=UDim2.new(1,-8,0,50)
+uiMenu.vazio.Visible=false
+uiMenu.vazio.TextWrapped=true
+uiMenu.vazio.TextTruncate=Enum.TextTruncate.None
+uiMenu.indice={}
+uiMenu.titulo=rotulo(painel("TextLabel",main,0,38),"Farm",18,TEXTO)
+uiMenu.titulo.TextXAlignment=Enum.TextXAlignment.Left
+uiMenu.rodape=rotulo(painel("TextLabel",main,0,34),"",13,TEXTO)
+uiMenu.rodape.TextXAlignment=Enum.TextXAlignment.Left
+uiMenu.rodape.Position=UDim2.new(0,14,1,-45)
+uiMenu.rodape.Size=UDim2.new(1,-158,0,34)
+function uiMenu.normalizar(s)
+    local mapa={["Á"]="a",["À"]="a",["Â"]="a",["Ê"]="e",["Í"]="i",["Ó"]="o",["Ô"]="o",["á"]="a",["à"]="a",["ã"]="a",["â"]="a",["é"]="e",["ê"]="e",["í"]="i",["ó"]="o",["õ"]="o",["ô"]="o",["ú"]="u",["ç"]="c",["Ã"]="a",["Ç"]="c",["Ú"]="u",["É"]="e",["Õ"]="o"}
+    return (s:lower():gsub("[\194-\244][\128-\191]+",mapa):gsub("[^a-z0-9]",""))
+end
+function uiMenu.indexar(p,s)
+    if p.Name and abas[p.Name]==p then
+        uiMenu.indice[p.Name]=(uiMenu.indice[p.Name] or "").." "..uiMenu.normalizar(s)
+    end
+end
+function uiMenu.filtrar()
+    local q=uiMenu.normalizar(uiMenu.busca.Text)
+    local total=0
+    for k,b in pairs(abasBtn) do
+        b.Visible=q=="" or (uiMenu.indice[k] or ""):find(q,1,true)~=nil
+        if b.Visible then total=total+1 end
+    end
+    uiMenu.vazio.Visible=total==0
+    barra.CanvasPosition=Vector2.zero
+end
+uiMenu.busca:GetPropertyChangedSignal("Text"):Connect(uiMenu.filtrar)
 local function ajustarHUD()
     local tela = area.AbsoluteSize
     if tela.X < 1 or tela.Y < 1 then return end
-    local w = math.max(1,math.min(486,tela.X-16))
-    local h = math.max(1,math.min(minimizado and 52 or 580,tela.Y-16))
-    compacto = w < 420
+    local w = math.max(1,math.min(585,tela.X-16))
+    local h = math.max(1,math.min(minimizado and 52 or 628,tela.Y-16))
+    compacto = w < 490
     if not compacto then navegando = false end
     x = math.clamp(x,0,tela.X-w)
     y = math.clamp(y,0,tela.Y-h)
@@ -1291,15 +1333,27 @@ local function ajustarHUD()
     menu.Text = navegando and "Voltar" or ("Menu   /   " .. (abasBtn[atual] and abasBtn[atual].Text or "Farm"))
     barra.Visible = not minimizado and (not compacto or navegando)
     conteudo.Visible = not minimizado and not navegando
-    local inicio = compacto and 104 or 64
-    local margem = compacto and 10 or 142
-    barra.Position = UDim2.fromOffset(10,inicio)
-    barra.Size = UDim2.fromOffset(compacto and w-20 or 124,math.max(0,h-inicio-10))
-    conteudo.Position = UDim2.fromOffset(margem,inicio)
-    conteudo.Size = UDim2.fromOffset(math.max(0,w-margem-10),math.max(0,h-inicio-10))
+    local topoLista=compacto and 154 or 108
+    local margem=compacto and 12 or 180
+    local largura=compacto and w-24 or 156
+    local altura=math.max(0,h-54-topoLista)
+    uiMenu.busca.Visible=barra.Visible
+    uiMenu.busca.Position=UDim2.fromOffset(12,compacto and 106 or 60)
+    uiMenu.busca.Size=UDim2.fromOffset(largura,38)
+    uiMenu.titulo.Visible=not compacto and not minimizado
+    uiMenu.titulo.Position=UDim2.fromOffset(margem,60)
+    uiMenu.titulo.Size=UDim2.fromOffset(w-margem-12,38)
+    uiMenu.titulo.Text=uiMenu.nomes[atual] or "Menu"
+    uiMenu.rodape.Visible=not minimizado
+    if botoes.off then botoes.off.Visible=not minimizado end
+    barra.Position=UDim2.fromOffset(12,topoLista)
+    barra.Size=UDim2.fromOffset(largura,altura)
+    conteudo.Position=UDim2.fromOffset(margem,108)
+    conteudo.Size=UDim2.fromOffset(math.max(0,w-margem-12),math.max(0,h-162))
 end
 local function mostrar(nome)
     atual, navegando = nome,false
+    if uiMenu.busca.Text~="" then uiMenu.busca.Text=""; uiMenu.filtrar() end
     for k,f in pairs(abas) do
         f.Visible = k == nome
         abasBtn[k].BackgroundColor3 = f.Visible and AMARELO or FUNDO2
@@ -1307,13 +1361,14 @@ local function mostrar(nome)
     end
     ajustarHUD()
 end
-local nomes = {farm="Farm",quest="Missões",item="Itens",fruta="Frutas",fish="Pesca",race="Raça",sea="Mar",mirage="Miragem",volc="Vulcão",stats="Status",cfg="Ajustes"}
+local nomes = uiMenu.nomes
 local function novaAba(nome, label, ordem)
     local f = lista(conteudo)
     f.Name = nome
     f.Visible = false
     f.Size = UDim2.fromScale(1,1)
     abas[nome] = f
+    uiMenu.indexar(f,nomes[nome] or label)
     local b = rotulo(painel("TextButton",barra,0,40,FUNDO2,9),nomes[nome] or label,14)
     b.Size = UDim2.new(1,-8,0,40)
     b.LayoutOrder = ordem
@@ -1323,6 +1378,9 @@ local function novaAba(nome, label, ordem)
 end
 local indicadores = {}
 local function atualizar()
+    local total=0
+    for k,v in pairs(S) do if v==true then total=total+1 end end
+    uiMenu.rodape.Text=total==0 and "Sem modos ativos" or ("Modos ativos • "..total)
     for b,estado in pairs(indicadores) do
         local ligado = estado.ler()
         estado.tag.Text = ligado and "ON" or "OFF"
@@ -1350,7 +1408,9 @@ local function priorizar(k)
     end
 end
 local function botao(parent, txt, key, cor)
+    uiMenu.indexar(parent,txt)
     local b = Instance.new("TextButton")
+    b.TextWrapped=true
     b.Size = UDim2.new(1, -8, 0, 44); b.BackgroundColor3 = cor or BTN
     b.TextColor3 = TEXTO; b.Font = Enum.Font.Gotham
     b.TextSize = 14; b.Text = txt; b.Parent = parent
@@ -1411,19 +1471,55 @@ local function botao(parent, txt, key, cor)
 end
 
 local function texto(parent, txt)
+    uiMenu.indexar(parent,txt)
     local l = Instance.new("TextLabel")
     l.Size = UDim2.new(1,-8,0,44); l.BackgroundTransparency = 1
-    l.Text = txt; l.TextColor3 = AMARELO_ESC; l.Font = Enum.Font.Gotham
-    l.TextWrapped = true; l.TextSize = 13; l.TextXAlignment = Enum.TextXAlignment.Left; l.Parent = parent
+    l.Text = txt; l.Font = Enum.Font.Gotham
+    l.TextWrapped = true; l.TextColor3=TEXTO; l.TextSize = 13; l.TextXAlignment = Enum.TextXAlignment.Left; l.Parent = parent
     return l
 end
 
 -- FARM
-local tFarm = novaAba("farm", "FARM", 1)
+function uiMenu.secao(p,nome)
+    local h=texto(p,nome)
+    h.Size=UDim2.new(1,-8,0,29)
+    h.Font=Enum.Font.GothamBold
+    h.TextColor3=AMARELO
+end
+local tFarm = novaAba("farm","Farm",1)
+local tAura = novaAba("aura","Equipamento",2)
+local painelSea=novaAba("acesso","Acesso Seas",3)
+local tQuest=novaAba("quest","Raids",4)
+local tItem=novaAba("item","Coleta",5)
+local tSea=novaAba("sea","Exploração",6)
+local tRace=novaAba("race","Raça V4",7)
+local treino=novaAba("pvp","PvP",8)
+local tStats=novaAba("stats","Status",9)
+local tCfg=novaAba("cfg","Ajustes",10)
+uiMenu.indexar(tAura,"espada fruta estilo de luta arma de fogo aura dano hp mochila kill aura")
+uiMenu.indexar(tFarm,"missao missões quests chefes filtro filtrar chefe pelo nome")
+uiMenu.indexar(tStats,"nível beli fragmentos pontos sea raid")
+uiMenu.indexar(tItem,"notifier drops baus")
+uiMenu.indexar(tQuest,"chip raid")
+uiMenu.indexar(tSea,"mar vulcão miragem pesca")
+uiMenu.indexar(treino,"treino duelo")
+uiMenu.indexar(tCfg,"configuração salvar carregar")
+uiMenu.secao(tFarm,"Progresso")
+uiMenu.secao(tAura,"Kill Aura • leitura de vida")
+uiMenu.secao(tItem,"Itens e baús")
+uiMenu.secao(tQuest,"Participação")
+uiMenu.secao(painelSea,"Travessia")
+uiMenu.secao(tSea,"Pesca")
+uiMenu.secao(tRace,"Evolução e destinos")
+uiMenu.secao(treino,"Jogadores")
+uiMenu.secao(tStats,"Personagem")
+uiMenu.secao(tCfg,"Durante a raid")
 local statusNPC = texto(tFarm,estadoFarm)
 statusNPC.Size=UDim2.new(1,-8,0,66)
 -- Indicador visual. A vida do NPC não identifica quem causou a queda.
-local visorAura=texto(tFarm,"")
+uiMenu.situacao=texto(tAura,"")
+uiMenu.situacao.Size=UDim2.new(1,-8,0,60)
+local visorAura=texto(tAura,"")
 visorAura.Size=UDim2.new(1,-8,0,62)
 visorAura.Visible=false
 local leitura={}
@@ -1479,12 +1575,13 @@ local function mostrarLeitura(ok,hum,arma,antes)
     end
     exibir("Verificando a vida do NPC…")
 end
-botao(tFarm, "Kill Aura", "aura")
-local categoriaAura=botao(tFarm,"Categoria")
-local itemAura=botao(tFarm,"Item")
-local opcoesAura=painel("Frame",tFarm,0,0)
+botao(tAura, "Kill Aura", "aura")
+uiMenu.secao(tAura,"Seleção de equipamento")
+local categoriaAura=botao(tAura,"Categoria")
+local itemAura=botao(tAura,"Item")
+local opcoesAura=painel("Frame",tAura,0,0)
 opcoesAura.Visible=false
-local detalheAura=texto(tFarm,"")
+local detalheAura=texto(tAura,"")
 detalheAura.Size=UDim2.new(1,-8,0,58)
 local menuEquip={linhas={}}
 local function fecharEquip()
@@ -1572,19 +1669,19 @@ end
 categoriaAura.Activated:Connect(function() abrirEquip("grupo") end)
 itemAura.Activated:Connect(function() abrirEquip("item") end)
 equipamento.exibir()
-local navegar=botao(tFarm,"Viajar entre ilhas")
+local navegar=botao(painelSea,"Viajar entre ilhas")
 indicador(navegar,function() return viagem.ativa end)
 navegar.Activated:Connect(function()
     viagem.ativa=not viagem.ativa
     cancelarRota()
 end)
-local acesso=botao(tFarm,"Desbloquear Seas")
+local acesso=botao(painelSea,"Desbloquear Seas")
 indicador(acesso,function() return historia.ativa end)
 acesso.Activated:Connect(function()
     historia.ativa=not historia.ativa
     cancelarRota()
 end)
-local painelSea=novaAba("acesso","Acesso Seas",0)
+uiMenu.secao(painelSea,"Trevor • entrega opcional")
 local pagar=botao(painelSea,"Entregar 1 Quake")
 indicador(pagar,function() return entrega.ativa end)
 pagar.Activated:Connect(function()
@@ -1593,6 +1690,8 @@ pagar.Activated:Connect(function()
     if not entrega.ativa then cancelarRota() end
 end)
 texto(painelSea,"Ao ativar, você autoriza consumir uma Quake física no Trevor.")
+texto(painelSea,"Procura Quake no chão ou na mochila. Guarde outras frutas.")
+uiMenu.secao(painelSea,"Roteiro e requisitos")
 local resumo=texto(painelSea,"Ative Auto Farm Level na aba Farm.")
 resumo.Size=UDim2.new(1,-8,0,90)
 local anteriorSea=botao(painelSea,"Voltar uma etapa")
@@ -1605,7 +1704,6 @@ texto(painelSea,"Os botões ajustam o roteiro local. O jogo valida cada requisit
 texto(painelSea,"Sea 2 • Nível 700, detetive, chave, Ice Admiral e capitão.")
 texto(painelSea,"Sea 3 • Nível 1500, Bartilo, Coliseu, Don Swan, rei e rip_indra.")
 texto(painelSea,"Runas do Coliseu • Y ∞ C S M F N B")
-texto(painelSea,"Procura Quake no chão ou na mochila. Guarde outras frutas.")
 task.spawn(function()
     while sg.Parent do
         local lista=etapas[historia.sea]
@@ -1628,16 +1726,18 @@ seletor.Activated:Connect(function()
     seletor.Text=modos[modo]
 end)
 local bQuest = botao(tFarm, "Auto Farm Level", "quest")
-botao(tFarm, "Auto Baú", "chest")
+botao(tItem,"Auto Baú", "chest")
+botao(tFarm,"TP: NPC de Quest", "questnpc")
+uiMenu.secao(tFarm,"Treino e chefes")
 botao(tFarm, "Auto Mastery", "mastery")
 botao(tFarm, "Fast Attack", "fast")
 botao(tFarm, "Auto Boss", "boss")
 botao(tFarm, "Auto Haki", "haki")
-botao(tFarm, "Auto Raid", "raid")
+botao(tQuest,"Auto Raid", "raid")
 
 local box = Instance.new("TextBox")
 box.Size = UDim2.new(1,-8,0,42); box.BackgroundColor3 = Color3.fromRGB(26,29,38)
-box.PlaceholderText = "filtrar boss"
+box.PlaceholderText = "Filtrar chefe pelo nome"
 box.Text = ""; box.TextColor3 = TEXTO; box.Font = Enum.Font.Gotham
 box.TextSize = 14; box.ClearTextOnFocus = false; box.Parent = tFarm
 Instance.new("UICorner", box).CornerRadius = UDim.new(0, 8)
@@ -1646,14 +1746,14 @@ box.FocusLost:Connect(function() filtro = box.Text end)
 
 local CHIPS = {"Flame","Ice","Sand","Dark","Diamond","Light","Rubber","Barrier","Magma","Quake","Buddha","Rumble","Pain","Blizzard","Gravity","Dough","Shadow","Venom","Control","Spirit","Dragon","Leopard","Kitsune","Gas","T-Rex","Mammoth"}
 local idx = 1
-local bChip = botao(tFarm, "Chip: " .. chip, "chip", Color3.fromRGB(60,52,18))
+local bChip = botao(tQuest,"Chip: " .. chip, "chip", Color3.fromRGB(60,52,18))
 bChip.Activated:Connect(function()
     idx = idx % #CHIPS + 1
     chip = CHIPS[idx]
     bChip.Text = "Chip: " .. chip
 end)
 
-local bMaster = botao(tFarm, "Ativar coleta", nil, Color3.fromRGB(107,85,11))
+local bMaster = botao(tItem,"Ativar coleta", nil, Color3.fromRGB(107,85,11))
 local PEGA = {"chest","fruit","drop","notifier","esp"}
 bMaster.Activated:Connect(function()
     S.quest = false
@@ -1663,14 +1763,13 @@ bMaster.Activated:Connect(function()
 end)
 
 -- QUEST
-local tQuest = novaAba("quest", "QUEST", 2)
-botao(tQuest, "Auto Bounty", "bounty")
-botao(tQuest, "TP: NPC de Quest", "questnpc")
+uiMenu.secao(tQuest,"Destinos")
+botao(treino,"Auto Bounty", "bounty")
 botao(tQuest, "TP: Raid", "raidtp", Color3.fromRGB(50,44,80))
 botoes.raidtp.Activated:Connect(function() local p = lobbyRaid(); if p then tp(p) end end)
 botao(tQuest, "Sair da Raid", "sair", Color3.fromRGB(70,40,40))
 
-local treino = novaAba("pvp","Treino PvP",3)
+uiMenu.secao(treino,"Treino de duelos")
 local placar = texto(treino,"")
 placar.Size = UDim2.new(1,-8,0,86)
 placar.TextSize = 16
@@ -1726,32 +1825,32 @@ task.spawn(function()
 end)
 
 -- ITEM
-local tItem = novaAba("item", "ITEM", 3)
+
 botao(tItem, "Auto Coletar Drop", "drop")
 botao(tItem, "Auto Coletar Fruta", "fruit")
-botao(tItem, "Notifier de Fruta", "notifier")
-texto(tItem, "drop = arma/item que cai de boss")
+botao(tItem, "Aviso de fruta", "notifier")
+texto(tItem, "Drops são itens deixados por chefes.")
 
 -- FRUTA
-local tFruta = novaAba("fruta", "FRUTA", 4)
-botao(tFruta, "ESP Fruta/Baú", "esp")
-botao(tFruta, "TP: Fruta mais próxima", "tpfruta", Color3.fromRGB(50,70,40))
+uiMenu.secao(tItem,"Localização")
+botao(tItem, "ESP Fruta/Baú", "esp")
+botao(tItem, "TP: Fruta mais próxima", "tpfruta", Color3.fromRGB(50,70,40))
 botoes.tpfruta.Activated:Connect(function()
     local l = frutas(); maisPerto(l)
     local a = l[1]; if a then tp(a.Position) else avisar("NENHUMA FRUTA") end
 end)
 
 -- FISH
-local tFish = novaAba("fish", "FISH", 5)
-botao(tFish, "Auto Pesca", "fish")
-botao(tFish, "TP: Ponto de Pesca", "fishpt", Color3.fromRGB(40,60,70))
+
+botao(tSea, "Auto Pesca", "fish")
+botao(tSea, "TP: Ponto de Pesca", "fishpt", Color3.fromRGB(40,60,70))
 botoes.fishpt.Activated:Connect(function()
     if not tpNome("fish") and not tpNome("pier") then avisar("PONTO NÃO ENCONTRADO") end
 end)
-texto(tFish, "precisa de vara equipada ou na mochila")
+texto(tSea, "É preciso ter uma vara equipada ou na mochila.")
 
 -- RACE
-local tRace = novaAba("race", "RACE", 6)
+
 botao(tRace, "Auto Race V4", "race")
 botao(tRace, "TP: Temple of Time", "temple", Color3.fromRGB(60,50,80))
 botoes.temple.Activated:Connect(function()
@@ -1761,31 +1860,31 @@ botao(tRace, "TP: Trial", "trial", Color3.fromRGB(60,50,80))
 botoes.trial.Activated:Connect(function()
     if not tpNome("trial") then avisar("TRIAL NÃO ENCONTRADA") end
 end)
-texto(tRace, "use com Fast Attack ligado")
+texto(tRace, "Essa opção usa o Fast Attack.")
 
 -- SEA
-local tSea = novaAba("sea", "SEA", 7)
+uiMenu.secao(tSea,"Eventos marítimos")
 botao(tSea, "Auto Sea Beast", "beast")
 texto(tSea, "Sea Beast, Terror Shark, Leviathan, Hydra")
 
 -- MIRAGE
-local tMir = novaAba("mirage", "MIRAGE", 8)
-botao(tMir, "TP: Mirage Island", "mirage", Color3.fromRGB(50,44,80))
+uiMenu.secao(tSea,"Ilhas e destinos")
+botao(tSea, "TP: Mirage Island", "mirage", Color3.fromRGB(50,44,80))
 botoes.mirage.Activated:Connect(function()
     if not tpNome("mirage") then avisar("MIRAGE NÃO ENCONTRADA") end
 end)
-botao(tMir, "TP: Castle on the Sea", "castle", Color3.fromRGB(50,44,80))
+botao(tSea, "TP: Castle on the Sea", "castle", Color3.fromRGB(50,44,80))
 botoes.castle.Activated:Connect(function()
     if not tpNome("castle") then avisar("CASTLE NÃO ENCONTRADA") end
 end)
 
 -- VOLC
-local tVolc = novaAba("volc", "VOLC", 9)
-botao(tVolc, "TP: Vulcão", "volc", Color3.fromRGB(80,45,25))
+uiMenu.secao(tSea,"Vulcão")
+botao(tSea, "TP: Vulcão", "volc", Color3.fromRGB(80,45,25))
 botoes.volc.Activated:Connect(function()
     if not tpNome("volcano") then avisar("VULCÃO NÃO ENCONTRADO") end
 end)
-botao(tVolc, "Auto Evento Vulcão", "beast2", Color3.fromRGB(80,45,25))
+botao(tSea, "Auto Evento Vulcão", "beast2", Color3.fromRGB(80,45,25))
 botoes.beast2.Activated:Connect(function()
     if not S.beast then S.quest = false end
     S.beast = not S.beast
@@ -1794,7 +1893,7 @@ botoes.beast2.Activated:Connect(function()
 end)
 
 -- STATS
-local tStats = novaAba("stats", "STATS", 10)
+
 local lblStats = Instance.new("TextLabel")
 lblStats.Size = UDim2.new(1,-8,0,140); lblStats.BackgroundColor3 = Color3.fromRGB(26,29,38)
 lblStats.Text = "carregando..."; lblStats.TextColor3 = AMARELO
@@ -1823,12 +1922,18 @@ task.spawn(function()
 end)
 
 -- CFG
-local tCfg = novaAba("cfg", "CFG", 11)
+
 local bTravar = botao(tCfg, "Travar TP na raid", nil, ON)
 local bPausar = botao(tCfg, "Pausar coleta na raid", nil, ON)
+uiMenu.secao(tCfg,"Preferências")
 botao(tCfg, "Salvar config", "salvar")
 botao(tCfg, "Carregar config", "carregar")
-botao(tCfg, "PARAR TUDO", "off", Color3.fromRGB(110,30,30))
+botao(main,"Parar tudo","off",Color3.fromRGB(131,43,54))
+botoes.off.Size=UDim2.fromOffset(126,36)
+botoes.off.Position=UDim2.new(1,-140,1,-46)
+botoes.off.Font=Enum.Font.GothamBold
+texto(tCfg,"F1 abre ou fecha o painel. Arraste pelo título para mover.")
+texto(tCfg,"A busca filtra as abas pelo nome das opções.")
 
 indicador(bTravar,function() return travarTp end)
 indicador(bPausar,function() return pausarColeta end)
@@ -1840,7 +1945,7 @@ function avisar(txt)
     local id = aviso
     titulo.Text = txt
     task.delay(2,function()
-        if aviso == id and titulo.Parent then titulo.Text = "BANANA STYLE HUB" end
+        if aviso == id and titulo.Parent then titulo.Text = "BANANA   /   9.6" end
     end)
 end
 menu.Activated:Connect(function() navegando = not navegando; ajustarHUD() end)
@@ -1886,7 +1991,10 @@ atualizar()
 task.spawn(function()
     while sg.Parent do
         atualizar()
-        if main.Visible and tFarm.Visible and conteudo.Visible then renderEquip() end
+        if main.Visible and tAura.Visible and conteudo.Visible then
+            uiMenu.situacao.Text=S.aura and statusNPC.Text or "Escolha uma categoria e um item abaixo."
+            renderEquip()
+        end
         local raid = naRaid()
         bQuest.Interactable = not raid
         bQuest.Text = raid and "Farm bloqueado" or "Auto Farm Level"
