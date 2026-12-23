@@ -992,6 +992,53 @@ local function missao(r)
     return nil,"Deixe "..q[4].." visível • "..q[3]
 end
 
+-- Seleção de ferramenta para NPCs. Nunca selecionar fruta física ou chave.
+local equipamento = {grupo=1, nome="", grupos={"Equipado","Espada","Fruta","Estilo de luta","Arma de fogo","Todos"}}
+function equipamento.tipo(t)
+    if not t or not t:IsA("Tool") then return end
+    local n=t.Name:lower()
+    if n:match(" fruit$") or n:match("^fruta ") or n:match("key$") or n:match("^chave") or t:GetAttribute("FruitName") then return end
+    local tag=norm(t.ToolTip or "")
+    local tipos={sword=2,espada=2,bloxfruit=3,fruit=3,fruta=3,devilfruit=3,melee=4,fightingstyle=4,luta=4,gun=5,arma=5}
+    local id=tipos[tag] or tipos[norm(tostring(t:GetAttribute("Categoria") or ""))]
+    if id then return id end
+    if n:find("fruit",1,true) or n:find("fruta",1,true) then return end
+    return 6
+end
+function equipamento.lista()
+    local lista={}
+    local function incluir(pasta)
+        if not pasta then return end
+        for _,v in ipairs(pasta:GetChildren()) do
+            local tipo=equipamento.tipo(v)
+            if tipo and (equipamento.grupo==6 or equipamento.grupo==tipo) then
+                lista[#lista+1]=v
+            end
+        end
+    end
+    incluir(plr.Character)
+    incluir(plr:FindFirstChildOfClass("Backpack"))
+    table.sort(lista,function(a,b) return a.Name<b.Name end)
+    return lista
+end
+function equipamento.obter()
+    local char=plr.Character
+    local atual=char and char:FindFirstChildOfClass("Tool")
+    if not S.aura or equipamento.grupo==1 then
+        if equipamento.tipo(atual) then return atual end
+        return nil,"Equipe uma arma ou habilidade"
+    end
+    local escolhido
+    for _,v in ipairs(equipamento.lista()) do
+        if v.Name==equipamento.nome then escolhido=v; break end
+    end
+    if not escolhido then return nil,equipamento.nome=="" and "Escolha um item para a Aura" or "Indisponível: "..equipamento.nome end
+    if escolhido.Parent==char then return escolhido end
+    local h=char and char:FindFirstChildOfClass("Humanoid")
+    if h and h.Health>0 then h:EquipTool(escolhido) end
+    return nil,"Equipando "..escolhido.Name
+end
+
 local function passoNPC()
     local farm = S.quest and not naRaid()
     local r = hrp()
@@ -1002,8 +1049,8 @@ local function passoNPC()
         if not q then return mensagem end
         alvoFarm=q[3]:lower()
     end
-    local arma = plr.Character:FindFirstChildOfClass("Tool")
-    if not arma or ehQuake(arma) then pararPassos(); return "Equipe uma arma" end
+    local arma,motivo=equipamento.obter()
+    if not arma then pararPassos(); return motivo end
     local dados = plr:FindFirstChild("Data")
     local nivel = dados and dados:FindFirstChild("Level")
     local lista = inimigos()
@@ -1326,7 +1373,7 @@ local function botao(parent, txt, key, cor)
         if key == "questnpc" then local p = npcQuest(); if p then tp(p) end; return end
         if key == "salvar" then
             local ok = pcall(function()
-                writefile(CFG, HS:JSONEncode({s = S, chip = chip, filtro = filtro, travar = travarTp, pausar = pausarColeta}))
+                writefile(CFG, HS:JSONEncode({s = S, chip = chip, filtro = filtro, travar = travarTp, pausar = pausarColeta, grupoAura=equipamento.grupo, itemAura=equipamento.nome}))
             end)
             avisar(ok and "CONFIG SALVA" or "ERRO AO SALVAR")
             return
@@ -1343,6 +1390,9 @@ local function botao(parent, txt, key, cor)
                     local x = botoes[k]
                     if x and x:IsA("TextButton") then x.BackgroundColor3 = v and ON or BTN end
                 end
+                equipamento.grupo=equipamento.grupos[dados.grupoAura] and dados.grupoAura or 1
+                equipamento.nome=type(dados.itemAura)=="string" and dados.itemAura or ""
+                equipamento.exibir()
                 if S.quest then priorizar("quest") end
                 avisar("CONFIG CARREGADA")
             else
@@ -1427,6 +1477,31 @@ seletor.Activated:Connect(function()
     seletor.Text=modos[modo]
 end)
 botao(tFarm, "Kill Aura", "aura")
+local categoriaAura=botao(tFarm,"Aura • Equipado")
+local itemAura=botao(tFarm,"Item")
+function equipamento.exibir()
+    categoriaAura.Text="Aura • "..equipamento.grupos[equipamento.grupo]
+    itemAura.Visible=equipamento.grupo~=1
+    itemAura.Text=equipamento.nome~="" and ("Item • "..equipamento.nome) or "Buscar itens na mochila"
+    itemAura.TextWrapped=true
+end
+local function trocarItem()
+    local itens=equipamento.lista()
+    local i=1
+    for pos,v in ipairs(itens) do
+        if v.Name==equipamento.nome then i=pos%#itens+1; break end
+    end
+    equipamento.nome=itens[i] and itens[i].Name or ""
+    equipamento.exibir()
+    if #itens==0 then avisar("Sem itens • tente Todos") end
+end
+categoriaAura.Activated:Connect(function()
+    equipamento.grupo=equipamento.grupo%#equipamento.grupos+1
+    equipamento.nome=""
+    if equipamento.grupo==1 then equipamento.exibir() else trocarItem() end
+end)
+itemAura.Activated:Connect(trocarItem)
+equipamento.exibir()
 local bQuest = botao(tFarm, "Auto Farm Level", "quest")
 botao(tFarm, "Auto Baú", "chest")
 botao(tFarm, "Auto Mastery", "mastery")
